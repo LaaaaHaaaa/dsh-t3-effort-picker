@@ -1049,7 +1049,9 @@ window.__ModuleLoader__.load({
           title: `${triggerText} · ${toggleLabel()}`, 'aria-keyshortcuts': isMacPlatform() ? 'Meta+Shift+M' : 'Control+Shift+M', disabled: locked,
           onClick: () => { triggerRef.current?.focus(); toggle() },
         },
-          currentRow !== undefined ? h(Glyph, { id: currentRow.provider, name: currentRow.providerName, className: 't3ep-glyph t3ep-trigger-glyph' }) : h(ChevronDown, { className: 't3ep-trigger-glyph' }),
+          currentRow !== undefined
+            ? h('span', { className: 't3ep-trigger-provider', style: { '--t3ep-mark': accentOf(currentRow.provider) }, 'aria-hidden': true }, currentRow.providerName)
+            : h(ChevronDown, { className: 't3ep-trigger-glyph' }),
           h('span', { className: 't3ep-trigger-label' }, modelLabel),
           busy ? h('span', { className: 't3ep-spinner', role: 'progressbar', 'aria-label': t('trigger.loading') }) : null,
           h(ChevronDown, { className: 't3ep-chevron' + (open ? ' t3ep-chevron-open' : '') }),
@@ -1078,11 +1080,12 @@ window.__ModuleLoader__.load({
     // --------------------------------------------------------------- styles
     const CSS = `
 .t3ep-root { position: relative; min-width: 0; }
-.t3ep-trigger { display: inline-flex; align-items: center; gap: 4px; min-width: 0; max-width: min(360px, 45cqw); height: 28px; padding: 0 4px 0 8px; border: 0; border-radius: 24px; outline: none; background: transparent; color: var(--dsw-alias-label-secondary, #b9c1ce); font: 500 13px/20px var(--dsw-font-family, inherit); cursor: pointer; }
+.t3ep-trigger { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: min(420px, 52cqw); height: 28px; padding: 0 4px 0 8px; border: 0; border-radius: 24px; outline: none; background: transparent; color: var(--dsw-alias-label-secondary, #b9c1ce); font: 500 13px/20px var(--dsw-font-family, inherit); cursor: pointer; }
 .t3ep-trigger:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover, rgba(128,128,140,.16)); }
 .t3ep-trigger:focus-visible { box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, #6a9dff); }
 .t3ep-trigger:disabled { color: var(--dsw-alias-label-dimmed, #667080); cursor: default; }
-.t3ep-trigger-label { min-width: 0; display: var(--dsh-composer-model-text-display, block); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t3ep-trigger-label { flex: 0 1000 auto; min-width: 0; display: var(--dsh-composer-model-text-display, block); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.t3ep-trigger-provider { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 5px; background: color-mix(in srgb, var(--t3ep-mark, #6fa8ff) 15%, transparent); color: color-mix(in srgb, var(--t3ep-mark, #6fa8ff) 72%, var(--dsw-alias-label-primary, #1f2328)); font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .t3ep-trigger-glyph { flex: 0 0 auto; }
 .t3ep-chevron { flex: 0 0 auto; color: var(--dsw-alias-label-tertiary, #8c95a5); transition: transform .12s ease; }
 .t3ep-chevron-open { transform: rotate(180deg); }

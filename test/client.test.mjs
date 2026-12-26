@@ -237,7 +237,7 @@ test('slider drag previews continuously but submits nothing until release', asyn
     await act(async () => { pointer(env, env.win, 'pointerup', { clientX: 600, buttons: 0 }) })
     assert.equal(fx.calls.select.length, 1)
     assert.deepEqual(fx.calls.select[0], { provider: 'workbuddy', model: 'deepseek-v4.1-flash-1214', reasoningEffort: 'max' })
-    assert.equal(trigger(env).querySelector('.t3ep-trigger-glyph') !== null, true)
+    assert.ok(trigger(env).querySelector('.t3ep-trigger-provider'), 'trigger still shows the provider chip while committing')
     assert.equal(panel(env) !== null, true, 'slider change leaves the panel open')
     assert.equal(slider(env).getAttribute('aria-disabled'), 'true', 'pending commit is visibly locked')
     await act(async () => { finish(); await sleep(0) })
@@ -421,6 +421,36 @@ test('empty and failure states are announced with retry, successful retry restor
   } finally { env.cleanup() }
 })
 
+
+test('trigger pill shows the provider full name instead of initials', async () => {
+  const env = makeDocument()
+  try {
+    await setup(env)
+    const chip = trigger(env).querySelector('.t3ep-trigger-provider')
+    assert.ok(chip, 'provider chip is rendered in the trigger')
+    assert.equal(chip.textContent, 'workbuddy', 'full provider name, not "WO"')
+    assert.equal(chip.textContent.length > 2, true)
+    assert.equal(trigger(env).querySelector('.t3ep-glyph'), null, 'no initials square left behind')
+    // The model name still renders next to it, and the chip is announced through the button label.
+    assert.equal(trigger(env).querySelector('.t3ep-trigger-label').textContent, 'DeepSeek-V4.1-Flash 1214')
+    assert.match(trigger(env).getAttribute('aria-label'), /DeepSeek-V4.1-Flash 1214/)
+
+    // A known built-in provider keeps its localized full label in the trigger too.
+    const env2 = makeDocument()
+    try {
+      await setup(env2, { current: { provider: 'deepseek-account', model: 'deepseek-v4.1-flash', reasoningEffort: 'high' } })
+      const chip2 = trigger(env2).querySelector('.t3ep-trigger-provider')
+      assert.equal(chip2.textContent, 'DeepSeek Account')
+    } finally { env2.cleanup() }
+  } finally { env.cleanup() }
+})
+
+test('trigger CSS lets the model name shrink first so the provider name stays readable', () => {
+  const source = readFileSync(resolve(pkg, 'client.js'), 'utf8')
+  assert.match(source, /\.t3ep-trigger-provider \{[^}]*white-space: nowrap/)
+  assert.match(source, /\.t3ep-trigger-label \{ flex: 0 1000 auto/)
+  assert.match(source, /\.t3ep-trigger-provider \{ flex: 0 1 auto/)
+})
 
 test('only the current model keeps a persistent row background; other rows stay unshaded', async () => {
   const env = makeDocument()
