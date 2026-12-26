@@ -17,6 +17,17 @@ DeepSeek Harness（DSH）的模型选择器增强：**T3 风格的双栏模型�
 - **状态诚实**：目录加载、切换中、失败和安全恢复均有对应状态。失败时保留原值、面板不关闭、给出错误提示，可重试；并发切换不会让旧响应覆盖新操作。界面文字支持中文/英文，颜色取 DSH 主题 token。
 - **悬浮样式不粘连**：常驻底色只属于当前正在使用的模型行（带勾选）；其他模型只在鼠标真实悬浮时短暂变色，鼠标离开即恢复。方向键选中行用描边提示，不占用底色，鼠标一动即清除。
 
+## 从 GitHub 安装
+
+仓库：<https://github.com/LaaaaHaaaa/dsh-t3-effort-picker>
+
+```sh
+# DSH 插件面板里直接填
+github:LaaaaHaaaa/dsh-t3-effort-picker
+# 或命令行
+dsh plugin --profile web add github:LaaaaHaaaa/dsh-t3-effort-picker
+```
+
 ## 在当前 workspace 的安装状态
 
 已安装到当前 Web profile：
