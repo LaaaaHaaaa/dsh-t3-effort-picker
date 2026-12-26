@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "A T3-style DeepSeek model picker with a labeled provider rail, searchable and favoritable models, and a Codex-style reasoning-effort slider.",
   "license": "MIT",
-  "author": "local",
+  "author": "LaaaaHaaaa",
   "keywords": [
     "dsh",
     "dsh-plugin",
@@ -54,5 +54,13 @@
       ]
     },
     "manifestVersion": 1
-  }
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LaaaaHaaaa/dsh-t3-effort-picker.git"
+  },
+  "bugs": {
+    "url": "https://github.com/LaaaaHaaaa/dsh-t3-effort-picker/issues"
+  },
+  "homepage": "https://github.com/LaaaaHaaaa/dsh-t3-effort-picker#readme"
 }
