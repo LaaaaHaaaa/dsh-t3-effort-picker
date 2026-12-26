@@ -1,0 +1,5 @@
+# One host row for the bundle. The browser half shadows the built-in model
+# seat at priority -1 and reuses its per-session model directory.
+- insert:
+    - id: dsh-t3-effort-picker
+      name: dsh-t3-effort-picker
