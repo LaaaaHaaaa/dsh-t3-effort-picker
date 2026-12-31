@@ -692,17 +692,17 @@ test('provider rail renders only provider names, with no avatar squares or count
     const source = readFileSync(resolve(pkg, 'client.js'), 'utf8')
     assert.match(source, /\.t3ep-rail-item > :not\(\.t3ep-rail-name\):not\(\.t3ep-rail-star\)/)
     assert.match(source, /\.t3ep-rail-item img, \.t3ep-rail-item svg:not\(\.t3ep-rail-star\) \{ display: none !important; \}/)
-    // Selected rail entry is a frosted glass pill: no colored left bar (the old inset 3px
-    // blue bar is gone), translucent glass fill with backdrop blur, and theme-specific
-    // light/dark rules that keep the text readable.
+    // Selected rail entry is a liquid-glass pill: no colored left bar (the old inset
+    // 3px blue bar is gone), multi-layer radial specular highlights plus a diagonal
+    // sheen, heavy backdrop blur, and theme-specific light/dark rules.
     const selectedRule = source.match(/\.t3ep-rail-item\[aria-current="true"\] \{([^}]*)\}/)?.[1] ?? ''
     assert.doesNotMatch(selectedRule, /inset 3px 0 0/, 'no colored left bar on the selected provider')
-    assert.match(selectedRule, /backdrop-filter: blur\(12px\)/)
-    assert.match(selectedRule, /-webkit-backdrop-filter: blur\(12px\)/)
-    assert.match(selectedRule, /linear-gradient\(180deg, color-mix\(in srgb, var\(--t3ep-rail-accent\)/)
+    assert.match(selectedRule, /backdrop-filter: blur\(24px\)/)
+    assert.match(selectedRule, /-webkit-backdrop-filter: blur\(24px\)/)
+    assert.match(selectedRule, /linear-gradient\(100deg, rgba\(145,180,255/)
     const darkRule = source.match(/body\[data-ds-dark-theme\] \.t3ep-rail-item\[aria-current="true"\] \{([^}]*)\}/)?.[1] ?? ''
     assert.ok(darkRule.length > 0, 'dark-theme selected rail rule exists')
-    assert.match(darkRule, /linear-gradient\(180deg, rgba\(255,255,255/)
+    assert.match(darkRule, /linear-gradient\(100deg, rgba\(140,180,255/)
     assert.match(darkRule, /--dsw-alias-label-primary/)
     assert.doesNotMatch(darkRule, /inset 3px 0 0/, 'no colored left bar in dark theme either')
   } finally { env.cleanup() }
