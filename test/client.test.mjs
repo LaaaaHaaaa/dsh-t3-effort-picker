@@ -693,5 +693,15 @@ test('provider rail renders only provider names, with no avatar squares or count
     assert.match(source, /\.t3ep-rail-item > :not\(\.t3ep-rail-name\):not\(\.t3ep-rail-star\)/)
     assert.match(source, /\.t3ep-rail-item img, \.t3ep-rail-item svg:not\(\.t3ep-rail-star\) \{ display: none !important; \}/)
     assert.match(source, /\.t3ep-rail-item\[aria-current="true"\] \{[^}]*box-shadow: inset 3px 0 0/)
+    // Selected rail entry must use the blue business accent (not label-primary, which is
+    // white on dark / black on light) and get an explicit high-contrast dark-theme rule.
+    const selectedRule = source.match(/\.t3ep-rail-item\[aria-current="true"\] \{([^}]*)\}/)?.[1] ?? ''
+    assert.match(selectedRule, /--dsw-alias-state-business-primary/)
+    assert.match(selectedRule, /--t3ep-rail-accent/)
+    assert.doesNotMatch(selectedRule, /--dsw-alias-brand-primary/)
+    const darkRule = source.match(/body\[data-ds-dark-theme\] \.t3ep-rail-item\[aria-current="true"\] \{([^}]*)\}/)?.[1] ?? ''
+    assert.ok(darkRule.length > 0, 'dark-theme selected rail rule exists')
+    assert.match(darkRule, /--dsw-alias-state-business-primary/)
+    assert.match(darkRule, /color-mix\(in srgb, var\(--t3ep-rail-accent\) 20%, transparent\)/)
   } finally { env.cleanup() }
 })
