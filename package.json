@@ -1,7 +1,7 @@
 {
   "name": "dsh-t3-effort-picker",
   "version": "0.2.0",
-  "description": "A T3-style DeepSeek model picker with a labeled provider rail, searchable and favoritable models, a reasoning-effort label on the composer trigger, and a Codex-style reasoning-effort slider.",
+  "description": "A T3-style DeepSeek model picker with a text-only provider rail, a frosted per-level colored reasoning-effort tag on the composer trigger, searchable and favoritable models, and a Codex-style reasoning-effort slider.",
   "license": "MIT",
   "author": "LaaaaHaaaa",
   "keywords": [
