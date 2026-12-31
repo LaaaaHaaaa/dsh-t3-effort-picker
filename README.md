@@ -1,19 +1,26 @@
 # dsh-t3-effort-picker
 
-DeepSeek Harness（DSH）的模型选择器增强：**T3 风格的双栏模型选择器，加上 Codex 风格的推理强度连续滑条**。渠道商在左，模型在右，推理强度紧贴列表底部，不必在两层菜单间来回切换。
+DeepSeek Harness（DSH）的模型选择器增强：**T3 风格的双栏模型选择器，加上 Codex 风格的推理强度连续滑条，以及输入框模型名右侧随强度分色的毛玻璃思考强度标签**。渠道商在左，模型在右，推理强度紧贴列表底部，不必在两层菜单间来回切换。
 
 ![DSH 实机截图：左侧渠道商栏、右侧模型列表、底部推理强度滑条](docs/picker-open.png)
 
-输入框胶囊（供应商全名 + 当前模型）：
+输入框触发器，排列为「模型名称」+「模型名称 + 思考强度」——不再显示渠道/供应商名：
 
-![输入框模型按钮显示供应商全名 QwenWork](docs/trigger-provider.png)
+![输入框模型按钮只显示模型名 DeepSeek-V4.1-Flash，其后是琥珀暖金的毛玻璃思考强度标签 Max](docs/trigger-provider.png)
+
+毛玻璃思考强度标签近景（浅色主题，当前档位 Max）：
+
+![毛玻璃思考强度标签近景：Max](docs/trigger-effort-tag.png)
+
+各强度档位使用不同色相的毛玻璃质感（从低到高由冷到暖）：`Off` 中性雾灰、`Low` 青碧、`Medium` 天蓝、`High` 紫罗兰、`Extra High / xhigh` 洋红粉、`Max` 琥珀暖金、`Auto` 青紫极光。未识别的自定义强度会按它在当前模型档位列表里的位置，从同一色阶中取不同颜色。
 
 截图来自真实 DSH Web 会话，不是原型或合成图。图中为当时会话的实时渠道商与模型；不同账号的目录会不同。
 
 ## 功能
 
-- **输入框胶囊显示供应商全名**：模型按钮左侧的胶囊直接写出供应商全名（如 `QwenWork`、`officeace`、`DeepSeek 账号`），不再是 `QW`、`OF` 这类缩写。空间紧张时先压缩后面的模型名，供应商名保持完整可读。
-- **左侧渠道商栏**：按 DSH 当前会话目录展示渠道商及各自的模型数量，点击只显示该渠道的模型。没有硬编码渠道清单。
+- **输入框触发器不再堆渠道名**：按钮只保留「模型名称」+「模型名称 + 思考强度」两段信息（如 `DeepSeek-V4.1-Flash  [Max]`），渠道商只在打开面板后的左侧栏查看。模型名过长时可省略，强度标签保持完整可读。
+- **模型名右侧的毛玻璃强度标签（按档位分色）**：在模型名称与下拉箭头之间显示当前生效的思考强度，每个档位有独立色相（`Off` 雾灰、`Low` 青碧、`Medium` 天蓝、`High` 紫罗兰、`Extra High` 洋红、`Max` 琥珀金、`Auto` 青紫），由半透色调折射底、`backdrop-filter` 模糊、内外高光描边、柔和光晕投影与左侧状态光点组成；浅色/深色主题分别调校，文字对比达到 AA。没有推理档位元数据的模型不显示标签，不编造档位。切换模型或用滑条调档后标签与色调实时同步。DSH 行宽不足收起模型名时，标签也一并收起。
+- **左侧渠道商栏（纯名称列表）**：只列出渠道商名称（外加「收藏」一项及小星标），不显示缩写方块、数量角标等装饰；选中项用左侧竖条与浅色底高亮。按 DSH 当前会话目录展示，没有硬编码渠道清单。
 - **右侧模型列表**：无边框搜索框、渠道分组的搜索结果、模型名称和说明、当前选中勾选。按渠道查看时，已收藏模型排在前面。
 - **收藏**：点击模型行右侧星标，固定到「收藏」视图；保存于当前浏览器的 `localStorage`，按 `provider + model id` 去重，重新打开仍保留。
 - **快捷选择**：可见列表前 9 行带 `⌘1…9`（Windows/Linux 为 `Ctrl+1…9`）提示，可直接切换。`⌘⇧M` / `Ctrl+Shift+M` 在输入框聚焦时也能打开或收起面板。
@@ -41,7 +48,7 @@ dsh plugin --profile web add github:LaaaaHaaaa/dsh-t3-effort-picker
 dsh plugin --profile web add link:/Users/lmy/Documents/deepseek-harness/default-workspace/dsh-t3-effort-picker
 ```
 
-`~/.dsh/profiles/web/package.json` 的 `dependencies` 和 `dsh.profile.bundles` 已包含 `dsh-t3-effort-picker`，指向本目录的链接。安装后刷新 DSH Web 页面即可生效。模块清单支持 DSH `^0.3.0-rc.2`，开发时运行于 `0.3.0-rc.2`。
+`~/.dsh/profiles/web/package.json` 的 `dependencies` 和 `dsh.profile.bundles` 已包含 `dsh-t3-effort-picker`，指向本目录的链接。安装后刷新 DSH Web 页面即可生效。模块清单 `engines.dsh` 为 `^0.3.0-rc.2 || ^0.4.0-alpha.1`，同时兼容 DSH `0.3.0-rc.2` 及以上 `0.3` 版本和整个 `0.4.0` 系列（含 `0.4.0-alpha.1`、`0.4.0-rc.2`、正式版 `0.4.0` 与 `0.4.1-alpha` 预发布版）；已分别在隔离的 DSH `0.3.0-rc.2` 与 `0.4.0-rc.2` 实例中实机验证。
 
 卸载：
 
@@ -83,9 +90,8 @@ npm test                      # 在 workspace 中，测试依赖位于 ../model-
 
 - **运行时零构建、零依赖**：`client.js` 通过 `window.__ModuleLoader__.load` 注册，只用浏览器模块表提供的 `react` 与 `react-dom`；CSS 和 SVG 图标自包含。不会在运行时 `import @deepseek-ai/...` 客户端包。
 - `index.js` 为满足 bundle Host 入口的 no-op；全部行为在 Web Client。
-- 离线组件测试（jsdom + React 19）覆盖 15 项，详见 `test/README.md`。测试工具不在插件运行时依赖中。
-- 已在真实 DSH Web 页面验证：插件加载；渠道栏与模型数量；搜索 `kimi` 跨渠道分组；切到 DeepSeek 账号只显示两个模型；键盘把强度 `high → xhigh` 并回写触发器和持久状态；点击切换到 `DeepSeek-V4.1-Flash 1017` 后面板继续打开并显示该模型自己的 3 个档位（另一个模型为 6 个），说明目录是动态的。真实窗口的 panel 背景不透明度和布局问题也在实机发现并修复。
-- **交由你实机验证的项目**：一次真实鼠标拖拽提交（`high → xhigh/max`）、收藏 / 搜索的实机交互，以及把测试中切到的 `DeepSeek-V4.1-Flash 1017 · high` 恢复为测试前的 `DeepSeek-V4.1-Flash 1214 · high`。拖拽提交 / 取消已有 jsdom 真实 pointer 事件覆盖，但不能代替真实浏览器结论；操作步骤和边界见 workspace `model-picker-work/HANDOFF.md`。
+- 离线组件测试（jsdom + React 19）覆盖模型检索、收藏、推理强度滑条、强度标签联动与回滚、左侧渠道栏纯名称渲染、`engines.dsh` 版本区间等 25 项，详见 `test/README.md`。测试工具不在插件运行时依赖中。
+- 已在隔离的真实 DSH Web 实例中验证：DSH `0.3.0-rc.2` 与 `0.4.0-rc.2` 均能加载并挂载本选择器（优先级 `-1` 覆盖 `conversation.input.model`）；切换模型后右侧强度标签同步更新；在滑条上用键盘 `End`/`Home` 切档时标签与 `aria-label` 一起更新，控制台无报错；浅色与深色主题下毛玻璃标签均截图自检过。
 
 ## 边界与设计取舍
 
@@ -93,7 +99,7 @@ npm test                      # 在 workspace 中，测试依赖位于 ../model-
 - 列表内容较长时仅右侧滚动，左侧渠道栏独立滚动；面板高度受限。窄屏（<640px）从右下浮层降级为底部圆角面板，渠道栏变横向可滑条。
 - 收藏只存在浏览器本地，不跨浏览器同步；不新增远端存储。
 - 本次借鉴了两项目的布局和交互，没有搬运它们的右键配色面板、星尘设置菜单等与本需求无关的附加功能。
-- 使用宿主变量 `--dsw-alias-*`、`--dsw-specific-*`，因此跟随 DSH 明暗主题；实机仅检查了默认深色会话，未单独跑全主题矩阵。
+- 面板与触发器外框沿用宿主变量 `--dsw-alias-*`、`--dsw-specific-*` 跟随 DSH 明暗主题；强度标签的 7 档色相在浅色/深色下分别用专门的提亮与投影版本。
 
 ## 目录
 

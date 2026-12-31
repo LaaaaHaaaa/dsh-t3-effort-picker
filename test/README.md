@@ -18,7 +18,12 @@ Coverage includes model search/ranking, favorites persistence, per-provider
 model filtering, effort metadata (defaults, Auto, Off, no metadata), continuous
 pointer draft without premature commit, release commit, pointer cancellation,
 keyboard stepping, pending/superseded selection handling, error rollback/retry,
-and the global open/close shortcut.
+the global open/close shortcut, the trigger arrangement (model name then
+colored effort tag, no provider chip), sync with level changes, no tag for
+models without levels, the per-level hue table for Off/Low/Medium/High/
+Extra High/Max/Auto, the text-only provider rail (no avatar squares or
+count badges), and the `engines.dsh` range covering both DSH 0.3.0-rc and
+0.4.0 releases.
 
 These are offline component tests. Live checks in the installed DSH Web page
 were recorded in the project handoff notes; jsdom geometry is not a substitute

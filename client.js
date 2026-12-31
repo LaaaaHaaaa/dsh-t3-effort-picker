@@ -41,6 +41,7 @@ window.__ModuleLoader__.load({
       'trigger.aria': 'Select model, current {model}',
       'trigger.ariaEffort': 'Select model, current {model}, reasoning effort {effort}',
       'trigger.unavailable': 'Unavailable',
+      'trigger.effortTag': 'Reasoning effort {effort}',
       'search.placeholder': 'Search models…',
       'search.hint': 'Name or model ID',
       'search.aria': 'Search models',
@@ -49,8 +50,6 @@ window.__ModuleLoader__.load({
       'rail.aria': 'Providers',
       'rail.title': 'PROVIDERS',
       'rail.favorites': 'Favorites',
-      'rail.favoritesCount': 'Favorites, {count} models',
-      'rail.providerCount': '{name}, {count} models',
       'favorite.add': 'Add {model} to favorites',
       'favorite.remove': 'Remove {model} from favorites',
       'favorite.saveGroupMark': 'Save {model} to favorites',
@@ -90,6 +89,7 @@ window.__ModuleLoader__.load({
       'trigger.aria': '选择模型，当前 {model}',
       'trigger.ariaEffort': '选择模型，当前 {model}，推理强度 {effort}',
       'trigger.unavailable': '不可用',
+      'trigger.effortTag': '{model} · 推理强度 {effort}',
       'search.placeholder': '搜索模型…',
       'search.hint': '名称或模型 ID',
       'search.aria': '搜索模型',
@@ -98,8 +98,6 @@ window.__ModuleLoader__.load({
       'rail.aria': '渠道商',
       'rail.title': '渠道商',
       'rail.favorites': '收藏',
-      'rail.favoritesCount': '收藏，{count} 个模型',
-      'rail.providerCount': '{name}，{count} 个模型',
       'favorite.add': '收藏 {model}',
       'favorite.remove': '取消收藏 {model}',
       'favorite.saveGroupMark': '将 {model} 存为收藏',
@@ -139,6 +137,41 @@ window.__ModuleLoader__.load({
     const keyOf = (provider, model) => `${provider}\u0000${model}`
     const clamp01 = value => Math.min(1, Math.max(0, Number.isFinite(value) ? value : 0))
     const mod = (n, m) => ((n % m) + m) % m
+
+    /**
+     * Compact reasoning-effort label placed after the model name on the
+     * composer trigger. Only non-empty effort names are shown; models that do
+     * not advertise reasoning metadata never get a fabricated tag.
+     */
+    function triggerEffortTag(label) {
+      if (label === undefined || label === null) return null
+      const text = String(label).trim()
+      return text.length === 0 ? null : text
+    }
+
+    /** Reasoning-level buckets used only for presentation (color / glass tint). */
+    const EFFORT_TONES = [
+      ['off', /^(off|none|disabled|关闭|关|禁用)$/u],
+      ['auto', /^(auto|automatic|自动)$/u],
+      ['xhigh', /^(xhigh|extrahigh|veryhigh|extreme|极高|超高)$/u],
+      ['max', /^(max|maximum|ultra|highest|最高|最大)$/u],
+      ['high', /^(high|高)$/u],
+      ['medium', /^(medium|med|middle|中|中等)$/u],
+      ['low', /^(minimal|min|low|light|最低|低)$/u],
+      ['default', /^(default|默认)$/u],
+    ]
+
+    /**
+     * Map any advertised effort name or id to one of the display tones.
+     * Unknown names fall back to the neutral tone rather than guessing a level.
+     */
+    function effortTone(label) {
+      if (label === undefined || label === null) return 'default'
+      const key = String(label).trim().toLowerCase().replace(/[\s_-]+/gu, '')
+      if (key.length === 0) return 'default'
+      for (const [tone, pattern] of EFFORT_TONES) if (pattern.test(key)) return tone
+      return 'default'
+    }
 
     /** Provider display names for the two built-in routes; raw ids still select. */
     const ACCOUNT_NAMES = { en: 'DeepSeek Account', zh: 'DeepSeek 账号' }
@@ -582,8 +615,8 @@ window.__ModuleLoader__.load({
       }, [state.groups, favoriteKeys, language])
       const providers = useMemo(() => state.groups.map(group => ({
         id: group.id, name: providerName(group.name, group.id, language), count: group.models.length,
-        unavailable: state.status === 'ready' && state.targetRoutable === false && state.current?.provider === group.id,
-      })), [state.groups, language])
+        unavailable: state.status === 'ready' && state.routable === false && state.current?.provider === group.id,
+      })), [state.groups, state.routable, state.status, state.current?.provider, language])
       const currentRow = state.current === null ? undefined
         : allRows.find(row => row.provider === state.current.provider && row.model.id === state.current.model)
       const currentModel = currentRow?.model
@@ -607,6 +640,26 @@ window.__ModuleLoader__.load({
         effectiveEffort, false, state.status === 'selecting' || optimisticEffort !== null,
       ), [stabilized, effectiveEffort, currentRow?.provider, state.status, optimisticEffort])
       const effortLabel = reasoning.hasDisplay ? (reasoning.label ?? t('effort.default')) : state.retainedEffort
+      // Show the tag only from the current route's own reasoning metadata (or
+      // its committed selection's effort string). A retainedEffort carried over
+      // from a different model must never be stamped onto a non-reasoning model.
+      const effortTag = reasoning.hasDisplay
+        ? triggerEffortTag(effortLabel)
+        : currentRow === undefined ? triggerEffortTag(state.retainedEffort ?? effectiveEffort) : null
+      // Resolve the advertised level first so its id determines the color
+      // bucket (e.g. "Extra High" -> xhigh), not just its display name.
+      const tagEffortLevel = effortTag === null ? undefined
+        : reasoning.levels.find(level => level.id === effectiveEffort)
+          ?? reasoning.levels.find(level => level.name === effortTag || level.id === effortTag.toLowerCase())
+      const tagTone = effortTag === null ? 'default' : effortTone(tagEffortLevel?.id ?? effortTag)
+      // Adapters are free to advertise custom level ids ("turbo", "deep", ...).
+      // Unknown names are mapped by their order in the model's own level list
+      // so every distinct level still receives a distinct hue.
+      const positionalTones = ['low', 'medium', 'high', 'xhigh', 'max']
+      const tagToneFinal = tagTone !== 'default' ? tagTone
+        : tagEffortLevel !== undefined && reasoning.levels.length > 1
+          ? positionalTones[Math.min(positionalTones.length - 1, Math.floor(reasoning.levels.indexOf(tagEffortLevel) * positionalTones.length / reasoning.levels.length))]
+          : 'default'
       const busy = state.status === 'selecting' || pendingChoice !== null
       const waiting = state.current === null && (state.status === 'idle' || state.status === 'loading')
 
@@ -653,7 +706,7 @@ window.__ModuleLoader__.load({
       const jumpLabels = useMemo(() => new Map(listed.rows.slice(0, JUMP_COUNT).map((row, i) => [row.key, jumpLabel(i)])), [listed.rows])
       const modelLabel = waiting ? t('trigger.loading')
         : currentModel?.name ?? (state.current === null ? t('trigger.fallback') : `${state.current.provider}/${state.current.model}`)
-      const triggerText = effortLabel === undefined ? modelLabel : `${modelLabel} · ${effortLabel}`
+      const triggerText = effortTag === null ? modelLabel : `${modelLabel} · ${effortTag}`
       const triggerAria = waiting ? t('trigger.loading')
         : currentModel === undefined ? t('trigger.aria', { model: modelLabel })
           : effortLabel === undefined ? t('trigger.aria', { model: modelLabel })
@@ -996,19 +1049,17 @@ window.__ModuleLoader__.load({
         h('div', { className: 't3ep-rail-list' },
           h('button', {
             type: 'button', 'data-t3ep-rail': 'favorites', 'aria-pressed': pane === 'favorites', 'aria-current': pane === 'favorites' || undefined,
-            className: 't3ep-rail-item t3ep-rail-favorites', 'aria-label': t('rail.favoritesCount', { count: favoriteKeys.size }),
+            className: 't3ep-rail-item t3ep-rail-favorites', 'aria-label': t('rail.favorites'),
             title: t('rail.favorites'), onMouseDown: event => { event.preventDefault() }, onClick: () => { railSelect('favorites') },
-          }, h(StarIcon, { filled: true, className: 't3ep-rail-star' }), h('span', { className: 't3ep-rail-name' }, t('rail.favorites')), favoriteKeys.size > 0 ? h('span', { className: 't3ep-rail-count' }, favoriteKeys.size) : null),
+          }, h(StarIcon, { filled: true, className: 't3ep-rail-star' }), h('span', { className: 't3ep-rail-name' }, t('rail.favorites'))),
           h('span', { className: 't3ep-rail-divider', role: 'separator', 'aria-hidden': true }),
           providers.map(provider => h('button', {
             key: provider.id, type: 'button', 'data-t3ep-rail': provider.id, 'aria-pressed': pane === provider.id, 'aria-current': pane === provider.id || undefined,
-            'aria-label': t('rail.providerCount', { name: provider.name, count: provider.count }),
-            title: provider.unavailable ? `${provider.name} — ${t('trigger.unavailable')}` : `${provider.name} · ${provider.count}`,
+            'aria-label': provider.name,
+            title: provider.unavailable ? `${provider.name} — ${t('trigger.unavailable')}` : provider.name,
             className: 't3ep-rail-item', onMouseDown: event => { event.preventDefault() }, onClick: () => { railSelect(provider.id) },
           },
-            h(Glyph, { id: provider.id, name: provider.name, className: 't3ep-glyph t3ep-rail-glyph' }),
             h('span', { className: 't3ep-rail-name' }, provider.name),
-            h('span', { className: 't3ep-rail-count' }, provider.count),
           )),
         ),
       )
@@ -1049,10 +1100,16 @@ window.__ModuleLoader__.load({
           title: `${triggerText} · ${toggleLabel()}`, 'aria-keyshortcuts': isMacPlatform() ? 'Meta+Shift+M' : 'Control+Shift+M', disabled: locked,
           onClick: () => { triggerRef.current?.focus(); toggle() },
         },
-          currentRow !== undefined
-            ? h('span', { className: 't3ep-trigger-provider', style: { '--t3ep-mark': accentOf(currentRow.provider) }, 'aria-hidden': true }, currentRow.providerName)
-            : h(ChevronDown, { className: 't3ep-trigger-glyph' }),
           h('span', { className: 't3ep-trigger-label' }, modelLabel),
+          effortTag !== null
+            ? h('span', {
+              className: `t3ep-trigger-effort t3ep-tone-${tagToneFinal}`,
+              'data-t3ep-effort-tag': '',
+              'data-t3ep-tone': tagToneFinal,
+              title: t('trigger.effortTag', { effort: effortTag, model: modelLabel }),
+              'aria-hidden': true,
+            }, h('span', { className: 't3ep-trigger-effort-text' }, effortTag))
+            : null,
           busy ? h('span', { className: 't3ep-spinner', role: 'progressbar', 'aria-label': t('trigger.loading') }) : null,
           h(ChevronDown, { className: 't3ep-chevron' + (open ? ' t3ep-chevron-open' : '') }),
         ),
@@ -1080,32 +1137,58 @@ window.__ModuleLoader__.load({
     // --------------------------------------------------------------- styles
     const CSS = `
 .t3ep-root { position: relative; min-width: 0; }
-.t3ep-trigger { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: min(420px, 52cqw); height: 28px; padding: 0 4px 0 8px; border: 0; border-radius: 24px; outline: none; background: transparent; color: var(--dsw-alias-label-secondary, #b9c1ce); font: 500 13px/20px var(--dsw-font-family, inherit); cursor: pointer; }
+.t3ep-trigger { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: min(460px, 60cqw); height: 28px; padding: 0 5px 0 9px; border: 0; border-radius: 24px; outline: none; background: transparent; color: var(--dsw-alias-label-secondary, #4b5563); font: 500 13px/20px var(--dsw-font-family, inherit); cursor: pointer; }
 .t3ep-trigger:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover, rgba(128,128,140,.16)); }
 .t3ep-trigger:focus-visible { box-shadow: 0 0 0 2px var(--dsw-focus-ring-color, #6a9dff); }
 .t3ep-trigger:disabled { color: var(--dsw-alias-label-dimmed, #667080); cursor: default; }
 .t3ep-trigger-label { flex: 0 1000 auto; min-width: 0; display: var(--dsh-composer-model-text-display, block); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.t3ep-trigger-provider { flex: 0 1 auto; min-width: 0; display: inline-flex; align-items: center; height: 18px; padding: 0 7px; border-radius: 5px; background: color-mix(in srgb, var(--t3ep-mark, #6fa8ff) 15%, transparent); color: color-mix(in srgb, var(--t3ep-mark, #6fa8ff) 72%, var(--dsw-alias-label-primary, #1f2328)); font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: .01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.t3ep-trigger-glyph { flex: 0 0 auto; }
-.t3ep-chevron { flex: 0 0 auto; color: var(--dsw-alias-label-tertiary, #8c95a5); transition: transform .12s ease; }
-.t3ep-chevron-open { transform: rotate(180deg); }
-.t3ep-spinner { width: 12px; height: 12px; border-radius: 50%; flex: 0 0 auto; border: 1.5px solid var(--dsw-alias-border-l2, #7b8594); border-top-color: transparent; animation: t3ep-spin .8s linear infinite; }
+.t3ep-trigger-effort { --t3ep-tone-a: 99, 102, 241; --t3ep-tone-b: 59, 130, 246; --t3ep-tone-text: #3730a3; position: relative; isolation: isolate; flex: 0 20 auto; display: var(--dsh-composer-model-text-display, inline-flex); align-items: center; gap: 4px; min-width: 0; height: 20px; max-width: 104px; padding: 0 8px 0 6px; border: 0; border-radius: 999px; background: radial-gradient(110% 190% at 6% 0%, rgba(var(--t3ep-tone-a), .42) 0%, rgba(var(--t3ep-tone-a), 0) 66%), radial-gradient(125% 190% at 96% 100%, rgba(var(--t3ep-tone-b), .36) 0%, rgba(var(--t3ep-tone-b), 0) 72%), linear-gradient(180deg, rgba(255,255,255,.62) 0%, rgba(250,251,255,.20) 48%, rgba(255,255,255,.40) 100%); color: var(--t3ep-tone-text); box-shadow: inset 0 1px 0 rgba(255,255,255,.98), inset 0 -1px 0 rgba(255,255,255,.82), inset 1px 0 0 rgba(255,255,255,.5), 0 0 0 .5px rgba(var(--t3ep-tone-a), .36), 0 3px 10px -3px rgba(var(--t3ep-tone-a), .34), 0 1px 2px rgba(var(--t3ep-tone-b), .12); -webkit-backdrop-filter: blur(12px) saturate(180%); backdrop-filter: blur(12px) saturate(180%); font-size: 11px; line-height: 16px; font-weight: 600; letter-spacing: .015em; white-space: nowrap; transition: box-shadow .14s ease, filter .14s ease; }
+.t3ep-trigger-effort::before { content: ''; flex: 0 0 auto; width: 4px; height: 4px; border-radius: 50%; background: var(--t3ep-tone-text); box-shadow: 0 0 0 1.5px rgba(var(--t3ep-tone-a), .22), 0 0 5px rgba(var(--t3ep-tone-a), .75); opacity: .9; }
+.t3ep-trigger-effort::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: linear-gradient(120deg, rgba(255,255,255,.46) 0%, rgba(255,255,255,0) 42%, rgba(255,255,255,0) 68%, rgba(255,255,255,.22) 100%); pointer-events: none; z-index: -1; }
+.t3ep-trigger-effort-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.t3ep-trigger:hover:not(:disabled) .t3ep-trigger-effort { box-shadow: inset 0 1px 0 rgba(255,255,255,1), inset 0 -1px 0 rgba(255,255,255,.82), inset 1px 0 0 rgba(255,255,255,.55), 0 0 0 .5px rgba(var(--t3ep-tone-a), .56), 0 3px 12px -2px rgba(var(--t3ep-tone-a), .46), 0 1px 3px rgba(var(--t3ep-tone-b), .14); filter: saturate(1.1); }
+.t3ep-trigger:disabled .t3ep-trigger-effort { opacity: .58; filter: saturate(.72); }
+/* Tonal glass system: one hue per reasoning level, cool -> hot as effort climbs. */
+.t3ep-tone-off { --t3ep-tone-a: 148, 163, 184; --t3ep-tone-b: 100, 116, 139; --t3ep-tone-text: #475569; }
+.t3ep-tone-low { --t3ep-tone-a: 45, 212, 191; --t3ep-tone-b: 34, 211, 238; --t3ep-tone-text: #0b6e66; }
+.t3ep-tone-medium { --t3ep-tone-a: 56, 189, 248; --t3ep-tone-b: 59, 130, 246; --t3ep-tone-text: #1d4ed8; }
+.t3ep-tone-high { --t3ep-tone-a: 139, 92, 246; --t3ep-tone-b: 99, 102, 241; --t3ep-tone-text: #4c1d95; }
+.t3ep-tone-xhigh { --t3ep-tone-a: 217, 70, 239; --t3ep-tone-b: 236, 72, 153; --t3ep-tone-text: #9d174d; }
+.t3ep-tone-max { --t3ep-tone-a: 245, 158, 11; --t3ep-tone-b: 251, 113, 133; --t3ep-tone-text: #9a4a06; }
+.t3ep-tone-auto { --t3ep-tone-a: 6, 182, 212; --t3ep-tone-b: 139, 92, 246; --t3ep-tone-text: #0e5f86; }
+.t3ep-tone-default { --t3ep-tone-a: 99, 102, 241; --t3ep-tone-b: 59, 130, 246; --t3ep-tone-text: #3730a3; }
+body[data-ds-dark-theme] .t3ep-trigger-effort { background: radial-gradient(110% 190% at 6% 0%, rgba(var(--t3ep-tone-a), .34) 0%, rgba(var(--t3ep-tone-a), 0) 68%), radial-gradient(125% 190% at 96% 100%, rgba(var(--t3ep-tone-b), .30) 0%, rgba(var(--t3ep-tone-b), 0) 74%), linear-gradient(180deg, rgba(255,255,255,.15) 0%, rgba(255,255,255,.04) 100%); color: var(--t3ep-tone-text-dark, var(--t3ep-tone-text)); box-shadow: inset 0 1px 0 rgba(255,255,255,.32), inset 0 -1px 0 rgba(255,255,255,.10), inset 1px 0 0 rgba(255,255,255,.12), 0 0 0 .5px rgba(var(--t3ep-tone-a), .46), 0 2px 10px rgba(0,0,0,.36), 0 0 14px -4px rgba(var(--t3ep-tone-a), .44); }
+body[data-ds-dark-theme] .t3ep-trigger-effort::before { background: var(--t3ep-tone-text-dark, var(--t3ep-tone-text)); box-shadow: 0 0 0 1.5px rgba(var(--t3ep-tone-a), .26), 0 0 6px rgba(var(--t3ep-tone-a), .9); opacity: 1; }
+body[data-ds-dark-theme] .t3ep-trigger-effort::after { background: linear-gradient(120deg, rgba(255,255,255,.22) 0%, rgba(255,255,255,0) 44%, rgba(255,255,255,0) 70%, rgba(255,255,255,.10) 100%); }
+body[data-ds-dark-theme] .t3ep-trigger:hover:not(:disabled) .t3ep-trigger-effort { box-shadow: inset 0 1px 0 rgba(255,255,255,.42), inset 0 -1px 0 rgba(255,255,255,.14), inset 1px 0 0 rgba(255,255,255,.16), 0 0 0 .5px rgba(var(--t3ep-tone-a), .66), 0 3px 14px rgba(0,0,0,.42), 0 0 18px -4px rgba(var(--t3ep-tone-a), .58); }
+body[data-ds-dark-theme] .t3ep-tone-off { --t3ep-tone-a: 148, 163, 184; --t3ep-tone-b: 100, 116, 139; --t3ep-tone-text-dark: #cbd5e1; }
+body[data-ds-dark-theme] .t3ep-tone-low { --t3ep-tone-a: 45, 212, 191; --t3ep-tone-b: 34, 211, 238; --t3ep-tone-text-dark: #99f6e4; }
+body[data-ds-dark-theme] .t3ep-tone-medium { --t3ep-tone-a: 56, 189, 248; --t3ep-tone-b: 59, 130, 246; --t3ep-tone-text-dark: #bae6fd; }
+body[data-ds-dark-theme] .t3ep-tone-high { --t3ep-tone-a: 139, 92, 246; --t3ep-tone-b: 99, 102, 241; --t3ep-tone-text-dark: #ddd6fe; }
+body[data-ds-dark-theme] .t3ep-tone-xhigh { --t3ep-tone-a: 217, 70, 239; --t3ep-tone-b: 236, 72, 153; --t3ep-tone-text-dark: #f5d0fe; }
+body[data-ds-dark-theme] .t3ep-tone-max { --t3ep-tone-a: 245, 158, 11; --t3ep-tone-b: 251, 113, 133; --t3ep-tone-text-dark: #fde68a; }
+body[data-ds-dark-theme] .t3ep-tone-auto { --t3ep-tone-a: 6, 182, 212; --t3ep-tone-b: 139, 92, 246; --t3ep-tone-text-dark: #a5f3fc; }
+body[data-ds-dark-theme] .t3ep-tone-default { --t3ep-tone-a: 99, 102, 241; --t3ep-tone-b: 59, 130, 246; --t3ep-tone-text-dark: #c7d2fe; }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .t3ep-trigger-effort { background: linear-gradient(135deg, rgba(var(--t3ep-tone-a), .26), rgba(var(--t3ep-tone-b), .20)), linear-gradient(180deg, #ffffff, #f5f7ff); } body[data-ds-dark-theme] .t3ep-trigger-effort { background: linear-gradient(135deg, rgba(var(--t3ep-tone-a), .26), rgba(var(--t3ep-tone-b), .20)), linear-gradient(180deg, #242733, #1b1e2c); } }
+@media (prefers-reduced-transparency: reduce) { .t3ep-trigger-effort { -webkit-backdrop-filter: none; backdrop-filter: none; } }
 .t3ep-panel { position: fixed; z-index: 1100; display: flex; min-width: 0; overflow: hidden; padding: 0; border: 1px solid var(--dsw-alias-border-l1, rgba(255,255,255,.09)); border-radius: 16px; background: var(--dsw-alias-bg-module-platform, var(--dsw-alias-bg-layer-2, #262930)); background: color-mix(in srgb, var(--dsw-alias-bg-layer-2, #262930) 96%, var(--dsw-alias-bg-base, #17191d)); box-shadow: var(--dsw-elevation-prominent, 0 24px 60px rgba(0,0,0,.4)); color: var(--dsw-alias-label-primary, #eceef5); font-family: var(--dsw-font-family, inherit); font-size: 12px; opacity: 1; isolation: isolate; }
 .t3ep-panel * { box-sizing: border-box; }
 .t3ep-panel button, .t3ep-panel input { font-family: inherit; }
 .t3ep-panel :focus-visible { outline: 2px solid var(--dsw-focus-ring-color, #7da8ff); outline-offset: -2px; }
-.t3ep-rail { flex: 0 0 160px; min-width: 0; display: flex; flex-direction: column; overflow: hidden; padding: 13px 7px 9px; background: color-mix(in srgb, var(--dsw-alias-bg-layer-1, #1d2028) 86%, transparent); border-right: 1px solid var(--dsw-alias-border-l1, rgba(255,255,255,.08)); }
-.t3ep-rail-title { padding: 0 9px 8px; font-size: 11px; line-height: 16px; font-weight: 550; letter-spacing: .04em; color: var(--dsw-alias-label-tertiary, #8e95a3); }
+.t3ep-rail { flex: 0 0 176px; min-width: 0; display: flex; flex-direction: column; overflow: hidden; padding: 12px 8px 8px; background: color-mix(in srgb, var(--dsw-alias-bg-layer-1, #1d2028) 86%, transparent); border-right: 1px solid var(--dsw-alias-border-l1, rgba(255,255,255,.08)); }
+.t3ep-rail-title { padding: 0 10px 7px; font-size: 11px; line-height: 16px; font-weight: 550; letter-spacing: .03em; color: var(--dsw-alias-label-tertiary, #8e95a3); }
 .t3ep-rail-list { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 2px; scrollbar-width: thin; }
-.t3ep-rail-item { position: relative; display: flex; align-items: center; gap: 7px; flex: 0 0 auto; width: 100%; min-height: 38px; padding: 5px 8px; border: 0; border-radius: 8px; background: transparent; color: var(--dsw-alias-label-secondary, #b9c0cb); font-size: 12px; line-height: 16px; font-weight: 450; text-align: left; cursor: pointer; transition: background-color .12s ease, color .12s ease; }
+.t3ep-rail-item { position: relative; display: flex; align-items: center; gap: 8px; flex: 0 0 auto; width: 100%; min-height: 34px; padding: 6px 10px; border: 0; border-radius: 8px; background: transparent; box-shadow: none; color: var(--dsw-alias-label-secondary, #b9c0cb); font-size: 12.5px; line-height: 18px; font-weight: 450; text-align: left; cursor: pointer; transition: background-color .12s ease, color .12s ease; }
 .t3ep-rail-item:hover { background: color-mix(in srgb, var(--dsw-alias-label-primary, #fff) 6%, transparent); color: var(--dsw-alias-label-primary, #edf0f6); }
-.t3ep-rail-item[aria-current="true"] { background: color-mix(in srgb, var(--dsw-alias-brand-primary, #7ea8ff) 16%, transparent); color: var(--dsw-alias-label-primary, #fff); font-weight: 550; }
-.t3ep-rail-item[aria-current="true"]::before { content: ''; position: absolute; left: -7px; top: 10px; height: 18px; width: 3px; border-radius: 0 3px 3px 0; background: var(--dsw-alias-brand-primary, #7ea8ff); }
+.t3ep-rail-item[aria-current="true"] { background: color-mix(in srgb, var(--dsw-alias-brand-primary, #7ea8ff) 15%, transparent); box-shadow: inset 3px 0 0 var(--dsw-alias-brand-primary, #7ea8ff); color: var(--dsw-alias-label-primary, #fff); font-weight: 550; }
+.t3ep-rail-item::before, .t3ep-rail-item::after, .t3ep-rail-item > :not(.t3ep-rail-name):not(.t3ep-rail-star), .t3ep-rail-name > :not(:only-child) { display: none !important; }
+.t3ep-rail-item img, .t3ep-rail-item svg:not(.t3ep-rail-star) { display: none !important; }
+.t3ep-rail-item[aria-current="true"]::before { content: none; }
 .t3ep-rail-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.t3ep-rail-count { flex: 0 0 auto; color: var(--dsw-alias-label-tertiary, #8e96a4); font-size: 10px; line-height: 16px; font-variant-numeric: tabular-nums; }
-.t3ep-rail-divider { flex: 0 0 auto; height: 1px; margin: 6px 8px; background: var(--dsw-alias-border-l1, rgba(255,255,255,.08)); }
+.t3ep-rail-divider { flex: 0 0 auto; height: 1px; margin: 6px 10px; background: var(--dsw-alias-border-l1, rgba(255,255,255,.08)); }
 .t3ep-glyph { display: inline-flex; align-items: center; justify-content: center; flex: 0 0 auto; width: 23px; height: 23px; border-radius: 6px; background: color-mix(in srgb, var(--t3ep-mark) 17%, transparent); color: var(--t3ep-mark); font-size: 9px; line-height: 1; font-weight: 700; letter-spacing: -.015em; }
-.t3ep-rail-star { flex: 0 0 auto; width: 18px; height: 18px; color: var(--dsw-alias-label-secondary, #aab3c1); }
+.t3ep-rail-star { flex: 0 0 auto; width: 15px; height: 15px; margin: 0 1px 0 -2px; color: var(--dsw-alias-label-secondary, #aab3c1); }
+.t3ep-rail-favorites[aria-current="true"] .t3ep-rail-star { color: #d49a16; }
 .t3ep-main { flex: 1 1 auto; min-width: 0; min-height: 0; display: flex; flex-direction: column; overflow: hidden; }
 .t3ep-search { flex: 0 0 auto; display: flex; align-items: center; gap: 8px; min-height: 49px; margin: 0 14px; border-bottom: 1px solid var(--dsw-alias-border-l1, rgba(255,255,255,.085)); }
 .t3ep-search:focus-within { border-bottom-color: color-mix(in srgb, var(--dsw-alias-brand-primary, #83aaff) 64%, transparent); }
@@ -1189,7 +1272,7 @@ window.__ModuleLoader__.load({
 .t3ep-panel-mobile .t3ep-rail-title { display: none; }
 .t3ep-panel-mobile .t3ep-rail-list { flex-direction: row; overflow-x: auto; gap: 4px; }
 .t3ep-panel-mobile .t3ep-rail-item { width: auto; min-width: max-content; min-height: 36px; padding: 5px 8px; }
-.t3ep-panel-mobile .t3ep-rail-item[aria-current="true"]::before { display: none; }
+.t3ep-panel-mobile .t3ep-rail-item[aria-current="true"] { box-shadow: inset 0 -2px 0 var(--dsw-alias-brand-primary, #7ea8ff); }
 .t3ep-panel-mobile .t3ep-rail-divider { width: 1px; height: 23px; margin: 6px 4px; }
 .t3ep-panel-mobile .t3ep-glyph { width: 22px; height: 22px; }
 .t3ep-panel-mobile .t3ep-main { flex: 1; }
@@ -1239,6 +1322,6 @@ window.__ModuleLoader__.load({
     }
 
     // Test seams: pure helpers only; no runtime code calls this export.
-    return { inject, apply, __internals: { resolveReasoning, scoreModel, draftIndexAt, providerName, providerInitials } }
+    return { inject, apply, __internals: { resolveReasoning, triggerEffortTag, effortTone, scoreModel, draftIndexAt, providerName, providerInitials } }
   },
 })

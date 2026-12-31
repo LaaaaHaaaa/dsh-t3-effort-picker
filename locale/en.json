@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Model and reasoning effort picker",
-    "description": "Replaces the composer model button with a T3-style two-pane picker: providers and model counts on the left, searchable and favoritable models on the right. When the current model advertises reasoning levels, drag the effort slider at the bottom and release to apply. Uses the existing model directory and stays in sync with /model."
+    "description": "Replaces the composer model button with a clean model name plus a frosted-glass, per-level colored reasoning-effort tag (Off, Low, Medium, High, Extra High, Max, Auto each use their own hue), and a T3-style two-pane picker: providers on the left, searchable and favoritable models on the right, with a reasoning-effort slider at the bottom. Compatible with DSH 0.3 and 0.4 and stays in sync with /model."
   }
 }
