@@ -692,16 +692,56 @@ test('provider rail renders only provider names, with no avatar squares or count
     const source = readFileSync(resolve(pkg, 'client.js'), 'utf8')
     assert.match(source, /\.t3ep-rail-item > :not\(\.t3ep-rail-name\):not\(\.t3ep-rail-star\)/)
     assert.match(source, /\.t3ep-rail-item img, \.t3ep-rail-item svg:not\(\.t3ep-rail-star\) \{ display: none !important; \}/)
-    assert.match(source, /\.t3ep-rail-item\[aria-current="true"\] \{[^}]*box-shadow: inset 3px 0 0/)
-    // Selected rail entry must use the blue business accent (not label-primary, which is
-    // white on dark / black on light) and get an explicit high-contrast dark-theme rule.
+    // Selected rail entry is a frosted glass pill: no colored left bar (the old inset 3px
+    // blue bar is gone), translucent glass fill with backdrop blur, and theme-specific
+    // light/dark rules that keep the text readable.
     const selectedRule = source.match(/\.t3ep-rail-item\[aria-current="true"\] \{([^}]*)\}/)?.[1] ?? ''
-    assert.match(selectedRule, /--dsw-alias-state-business-primary/)
-    assert.match(selectedRule, /--t3ep-rail-accent/)
-    assert.doesNotMatch(selectedRule, /--dsw-alias-brand-primary/)
+    assert.doesNotMatch(selectedRule, /inset 3px 0 0/, 'no colored left bar on the selected provider')
+    assert.match(selectedRule, /backdrop-filter: blur\(12px\)/)
+    assert.match(selectedRule, /-webkit-backdrop-filter: blur\(12px\)/)
+    assert.match(selectedRule, /linear-gradient\(180deg, color-mix\(in srgb, var\(--t3ep-rail-accent\)/)
     const darkRule = source.match(/body\[data-ds-dark-theme\] \.t3ep-rail-item\[aria-current="true"\] \{([^}]*)\}/)?.[1] ?? ''
     assert.ok(darkRule.length > 0, 'dark-theme selected rail rule exists')
-    assert.match(darkRule, /--dsw-alias-state-business-primary/)
-    assert.match(darkRule, /color-mix\(in srgb, var\(--t3ep-rail-accent\) 20%, transparent\)/)
+    assert.match(darkRule, /linear-gradient\(180deg, rgba\(255,255,255/)
+    assert.match(darkRule, /--dsw-alias-label-primary/)
+    assert.doesNotMatch(darkRule, /inset 3px 0 0/, 'no colored left bar in dark theme either')
   } finally { env.cleanup() }
+})
+
+
+test('opening the picker does not auto-focus the search box, and provider clicks keep focus neutral', async () => {
+  const env = makeDocument()
+  try {
+    await setup(env)
+    // A real pointer open: pointerdown marks the origin as pointer, so no search focus.
+    const trig = trigger(env)
+    await act(async () => { pointer(env, trig, 'pointerdown', { clientX: 100, clientY: 40 }); trig.click() })
+    await flush()
+    const input = panel(env).querySelector('input[role="combobox"]')
+    assert.ok(input, 'search input rendered')
+    assert.notEqual(env.doc.activeElement, input, 'opening must not auto-focus search (no immediate ugly caret/box)')
+    // Clicking a provider in the rail must not steal focus back into the search box.
+    await click(env, rail(env, panel(env))[2])
+    assert.notEqual(env.doc.activeElement, input, 'switching provider must not auto-focus search')
+    // Typing into search still works when the user focuses it explicitly.
+    await act(async () => { input.focus() })
+    assert.equal(env.doc.activeElement, input)
+    await act(async () => { input.value = 'kimi'; input.dispatchEvent(new env.win.Event('input', { bubbles: true })) })
+    await flush()
+    assert.ok(panel(env).querySelectorAll('[role="option"]').length > 0, 'explicit search works')
+  } finally { env.cleanup() }
+})
+
+test('search input focus styling never paints a harsh outline box', () => {
+  const source = readFileSync(resolve(pkg, 'client.js'), 'utf8')
+  const inputRule = source.match(/\.t3ep-search-input \{([^}]*)\}/)?.[1] ?? ''
+  assert.match(inputRule, /outline: none !important/)
+  const focusRule = source.match(/\.t3ep-search-input:focus, \.t3ep-search-input:focus-visible \{([^}]*)\}/)?.[1] ?? ''
+  assert.match(focusRule, /outline: none !important/)
+  assert.match(focusRule, /box-shadow: none !important/)
+  // No forced auto-focus layout effect on open/pane change.
+  assert.doesNotMatch(source, /useLayoutEffect\(\(\) => \{\s*if \(!open\) return\s*searchRef\.current\?\.focus/)
+  assert.doesNotMatch(source, /onClick: \(\) => \{ triggerRef\.current\?\.focus\(\); toggle\(\) \}/)
+  assert.match(source, /triggerPointerRef\.current = true/)
+  assert.match(source, /toggle\(byKeyboard\)/)
 })
