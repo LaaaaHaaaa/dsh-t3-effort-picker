@@ -5,7 +5,7 @@ import { dirname, resolve, join } from 'node:path'
 import { createRequire } from 'node:module'
 import test from 'node:test'
 import {
-  React, makeDocument, loadBundle, mountPicker, flush, sleep, key, pointer,
+  React, createRoot, makeDocument, loadBundle, mountPicker, flush, sleep, key, pointer,
   options, rail, trigger, panel, openMenu, click, act,
 } from './harness.mjs'
 
@@ -83,7 +83,8 @@ function fixture(env, {
   hooks.definition = registration
   hooks.translations = boot.localeRegistered[0]?.[1]
   return {
-    ...hooks, calls, store, publish, get snapshot() { return snapshot }, setSnapshot(next) { publish(next) },
+    ...hooks, calls, store, publish, registrations: boot.registrations,
+    get snapshot() { return snapshot }, setSnapshot(next) { publish(next) },
     // Host-side favorites changes are observable through the store.
     inject: hooks.injected,
   }
@@ -756,4 +757,79 @@ test('search input focus styling never paints a harsh outline box', () => {
   assert.doesNotMatch(source, /onClick: \(\) => \{ triggerRef\.current\?\.focus\(\); toggle\(\) \}/)
   assert.match(source, /triggerPointerRef\.current = true/)
   assert.match(source, /toggle\(byKeyboard\)/)
+})
+
+
+test('dockProviderLabel resolves the current provider name from the directory', () => {
+  const env = makeDocument()
+  try {
+    const { dockProviderLabel } = loadBundle(env, { hooks: {} }).module.__internals
+    const groups = [
+      { id: 'deepseek-account', name: 'deepseek-account', models: [] },
+      { id: 'workbuddy', name: 'workbuddy', models: [] },
+      { id: 'my_tool-provider', name: 'my_tool-provider', models: [] },
+    ]
+    assert.equal(dockProviderLabel({ current: { provider: 'deepseek-account', model: 'm' }, groups }, 'zh'), 'DeepSeek 账号')
+    assert.equal(dockProviderLabel({ current: { provider: 'deepseek-account', model: 'm' }, groups }, 'en'), 'DeepSeek Account')
+    assert.equal(dockProviderLabel({ current: { provider: 'workbuddy', model: 'm' }, groups }, 'en'), 'workbuddy')
+    assert.equal(dockProviderLabel({ current: { provider: 'my_tool-provider', model: 'm' }, groups }, 'en'), 'My Tool Provider')
+    // Route not yet in groups (catalog loading): falls back to the provider id.
+    assert.equal(dockProviderLabel({ current: { provider: 'my_tool-provider', model: 'm' }, groups: [] }, 'en'), 'My Tool Provider')
+    assert.equal(dockProviderLabel({ current: { provider: 'deepseek-account', model: 'm' }, groups: [] }, 'zh'), 'DeepSeek 账号')
+    // No active route: nothing to show.
+    assert.equal(dockProviderLabel({ current: null, groups }, 'en'), null)
+    assert.equal(dockProviderLabel(undefined, 'en'), null)
+  } finally { env.cleanup() }
+})
+
+test('composer dock shows the selected provider name and stays in sync with model switches', async () => {
+  const env = makeDocument()
+  try {
+    const fx = await setup(env)
+    const dockReg = fx.registrations.find(r => r.name === 'conversation.composer.dock')
+    assert.ok(dockReg, 'plugin registers into conversation.composer.dock')
+    assert.equal(dockReg.options.id, 't3ep-provider')
+    assert.equal(dockReg.options.order, 2, 'after activity(0) and usage(1), before the context meter')
+    assert.equal(dockReg.options.locale, 'dshT3EffortPicker')
+    const Comp = dockReg.Component
+    const injected = dockReg.options.inject('session-a')
+    assert.equal(injected.directory, fx.store, 'shares the live directory store')
+    const host = env.doc.createElement('div')
+    env.doc.body.appendChild(host)
+    const root = createRoot(host)
+    const t = translate(fx)
+    await act(async () => { root.render(React.createElement(Comp, { ...injected, t })); await sleep(0) })
+    const node = host.querySelector('[data-t3ep-dock-provider]')
+    assert.ok(node, 'provider label rendered')
+    assert.equal(node.textContent, 'workbuddy')
+    assert.equal(node.getAttribute('aria-label'), 'Provider: workbuddy')
+    assert.equal(node.getAttribute('title'), 'Current provider: workbuddy')
+    assert.equal(host.querySelector('svg'), null, 'plain text, no icon')
+    // Switching route updates the displayed provider in place.
+    fx.publish({ current: { provider: 'deepseek-account', model: 'deepseek-v4-pro', reasoningEffort: 'medium' } })
+    await flush()
+    assert.equal(host.querySelector('[data-t3ep-dock-provider]').textContent, 'DeepSeek Account')
+    assert.equal(host.querySelector('[data-t3ep-dock-provider]').getAttribute('aria-label'), 'Provider: DeepSeek Account')
+    // No active session/route: renders nothing.
+    fx.publish({ current: null })
+    await flush()
+    assert.equal(host.querySelector('[data-t3ep-dock-provider]'), null)
+    await act(async () => { root.unmount() })
+    host.remove()
+  } finally { env.cleanup() }
+})
+
+test('composer dock provider label matches the host status pill typography and tertiary color', () => {
+  const source = readFileSync(resolve(pkg, 'client.js'), 'utf8')
+  const rule = source.match(/\.t3ep-dock-provider \{([^}]*)\}/)?.[1] ?? ''
+  assert.match(rule, /color: var\(--dsw-alias-label-tertiary/)
+  assert.match(rule, /font-size: calc\(var\(--dsh-content-font-size-secondary, 13px\) - 1px\)/)
+  assert.match(rule, /line-height: calc\(20px \+ var\(--dsh-content-font-delta-secondary, 0px\)\)/)
+  assert.match(rule, /padding: 1px 8px/)
+  // Host renders ContextMeter after the slot outlet; order: 1 places the label last (right of it).
+  assert.match(rule, /order: 1/)
+  assert.doesNotMatch(rule, /background(?!-color)/, 'no pill background by default')
+  // Registered with the dock slot through slots.inject.
+  assert.match(source, /ctx\.slots\.inject\('conversation\.composer\.dock'/)
+  assert.match(source, /name: 'conversation\.composer\.dock',\s*id: 't3ep-provider',\s*order: 2/)
 })

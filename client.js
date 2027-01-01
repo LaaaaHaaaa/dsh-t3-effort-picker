@@ -42,6 +42,8 @@ window.__ModuleLoader__.load({
       'trigger.ariaEffort': 'Select model, current {model}, reasoning effort {effort}',
       'trigger.unavailable': 'Unavailable',
       'trigger.effortTag': 'Reasoning effort {effort}',
+      'dock.provider.aria': 'Provider: {provider}',
+      'dock.provider.title': 'Current provider: {provider}',
       'search.placeholder': 'Search models…',
       'search.hint': 'Name or model ID',
       'search.aria': 'Search models',
@@ -90,6 +92,8 @@ window.__ModuleLoader__.load({
       'trigger.ariaEffort': '选择模型，当前 {model}，推理强度 {effort}',
       'trigger.unavailable': '不可用',
       'trigger.effortTag': '{model} · 推理强度 {effort}',
+      'dock.provider.aria': '当前渠道商：{provider}',
+      'dock.provider.title': '当前渠道商：{provider}',
       'search.placeholder': '搜索模型…',
       'search.hint': '名称或模型 ID',
       'search.aria': '搜索模型',
@@ -171,6 +175,21 @@ window.__ModuleLoader__.load({
       if (key.length === 0) return 'default'
       for (const [tone, pattern] of EFFORT_TONES) if (pattern.test(key)) return tone
       return 'default'
+    }
+
+    /**
+     * Provider display name for the composer dock pill. Reads the route's
+     * provider group from the live directory when loaded, falling back to the
+     * route's provider id while the catalog is still loading.
+     */
+    function dockProviderLabel(state, language = 'en') {
+      const current = state?.current
+      if (current === null || current === undefined) return null
+      const group = (state.groups ?? []).find(item => item.id === current.provider)
+      const name = group === undefined ? providerName(undefined, current.provider, language)
+        : providerName(group.name, group.id, language)
+      const text = String(name ?? '').trim()
+      return text.length > 0 ? text : null
     }
 
     /** Provider display names for the two built-in routes; raw ids still select. */
@@ -378,6 +397,23 @@ window.__ModuleLoader__.load({
         useCallback(listener => store.subscribe(listener), [store]),
         useCallback(() => store.getSnapshot(), [store]),
       )
+    }
+
+    /**
+     * Ambient provider name in the composer status dock (`conversation.composer.dock`),
+     * rendered to match the host's own status pills (e.g. the cache-hit reading):
+     * `label-tertiary` color, secondary font size minus 1px, plain text without an icon.
+     */
+    function ProviderDockLabel({ directory, language, t }) {
+      const state = useStore(directory)
+      const label = dockProviderLabel(state, language)
+      if (label === null) return null
+      return h('span', {
+        className: 't3ep-dock-provider',
+        'data-t3ep-dock-provider': '',
+        title: t('dock.provider.title', { provider: label }),
+        'aria-label': t('dock.provider.aria', { provider: label }),
+      }, h('span', { className: 't3ep-dock-provider-text' }, label))
     }
 
     // ---------------------------------------------------------- effort slider
@@ -1142,6 +1178,9 @@ window.__ModuleLoader__.load({
 
     // --------------------------------------------------------------- styles
     const CSS = `
+.t3ep-dock-provider { order: 1; display: inline-flex; align-items: center; max-width: 180px; padding: 1px 8px; border-radius: var(--dsw-radius-sm, 4px); color: var(--dsw-alias-label-tertiary, #8e95a3); font: inherit; font-size: calc(var(--dsh-content-font-size-secondary, 13px) - 1px); line-height: calc(20px + var(--dsh-content-font-delta-secondary, 0px)); font-variant-numeric: tabular-nums; white-space: nowrap; cursor: default; user-select: none; -webkit-user-select: none; transition: color .12s ease, background-color .12s ease; }
+.t3ep-dock-provider:hover { background: var(--dsw-alias-interactive-bg-hover, rgba(128,128,140,.12)); color: var(--dsw-alias-label-secondary, #b9c1ce); }
+.t3ep-dock-provider-text { overflow: hidden; text-overflow: ellipsis; min-width: 0; white-space: nowrap; }
 .t3ep-root { position: relative; min-width: 0; }
 .t3ep-trigger { --t3ep-focus-ring: var(--dsw-alias-state-business-primary, #7da8ff); display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: min(460px, 60cqw); height: 28px; padding: 0 5px 0 9px; border: 0; border-radius: 24px; outline: none; background: transparent; color: var(--dsw-alias-label-secondary, #4b5563); font: 500 13px/20px var(--dsw-font-family, inherit); cursor: pointer; }
 .t3ep-trigger:hover:not(:disabled) { background: var(--dsw-alias-interactive-bg-hover, rgba(128,128,140,.16)); }
@@ -1365,9 +1404,21 @@ body[data-ds-dark-theme] .t3ep-rail-divider { background: rgba(255,255,255,.06);
           }
         },
       }, ModelPicker))
+      // Ambient provider label in the composer status dock (after activity/usage pills,
+      // before the context meter) using the exact same tertiary text color.
+      ctx.slots.inject('conversation.composer.dock', () => ctx.slots.register({
+        name: 'conversation.composer.dock',
+        id: 't3ep-provider',
+        order: 2,
+        locale: NS,
+        inject: sessionId => {
+          const directory = ctx.modelDirectories.directoryFor(sessionId)
+          return { directory: directory.store, language: activeLanguage() }
+        },
+      }, ProviderDockLabel))
     }
 
     // Test seams: pure helpers only; no runtime code calls this export.
-    return { inject, apply, __internals: { resolveReasoning, triggerEffortTag, effortTone, scoreModel, draftIndexAt, providerName, providerInitials } }
+    return { inject, apply, __internals: { resolveReasoning, triggerEffortTag, effortTone, dockProviderLabel, scoreModel, draftIndexAt, providerName, providerInitials } }
   },
 })

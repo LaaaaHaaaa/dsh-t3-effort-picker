@@ -20,7 +20,7 @@ const req = createRequire(resolve(tooling, 'package.json'))
 const { JSDOM, VirtualConsole } = req('jsdom')
 export const React = req('react')
 export const ReactDOM = req('react-dom')
-const { createRoot } = req('react-dom/client')
+export const { createRoot } = req('react-dom/client')
 export const { act } = React
 export const sleep = ms => new Promise(r => setTimeout(r, ms))
 export const flush = async (ms = 0) => { await act(async () => { await sleep(ms) }) }
@@ -104,6 +104,7 @@ export function loadBundle(env, { hooks = {} } = {}) {
   const localeRegistered = hooks.localeRegistered ?? []
   if (hooks.applyOnly) return module
   let registered
+  const registrations = []
   const ctx = {
     effect(fn) { fn() }, on() {},
     locale: {
@@ -112,12 +113,17 @@ export function loadBundle(env, { hooks = {} } = {}) {
     },
     slots: {
       inject(name, fn) { fn() },
-      register(options, Component) { registered = [options, Component] },
+      register(options, Component) {
+        registrations.push({ name: options.name, options, Component })
+        // Keep `registered` pointed at the primary model picker seat for existing tests.
+        if (options.name === 'conversation.input.model') registered = [options, Component]
+        else if (registered === undefined) registered = [options, Component]
+      },
     },
     ...hooks.ctx,
   }
   module.apply(ctx)
-  return { module, ctx, registered, localeRegistered }
+  return { module, ctx, registered, registrations, localeRegistered }
 }
 
 /** Mount the registered component with props supplied by a host-like fixture. */
