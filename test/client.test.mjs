@@ -692,19 +692,31 @@ test('provider rail renders only provider names, with no avatar squares or count
     const source = readFileSync(resolve(pkg, 'client.js'), 'utf8')
     assert.match(source, /\.t3ep-rail-item > :not\(\.t3ep-rail-name\):not\(\.t3ep-rail-star\)/)
     assert.match(source, /\.t3ep-rail-item img, \.t3ep-rail-item svg:not\(\.t3ep-rail-star\) \{ display: none !important; \}/)
-    // Selected rail entry is a liquid-glass pill: no colored left bar (the old inset
-    // 3px blue bar is gone), multi-layer radial specular highlights plus a diagonal
-    // sheen, heavy backdrop blur, and theme-specific light/dark rules.
+    // Selected rail entry is a clear optical-glass capsule on a subtly tinted tray:
+    // neutral white/gray gradients only (no blue/pink chromatic color cast), no left bar,
+    // 1px masked rim highlight via ::after, and separate light/dark palettes.
     const selectedRule = source.match(/\.t3ep-rail-item\[aria-current="true"\] \{([^}]*)\}/)?.[1] ?? ''
     assert.doesNotMatch(selectedRule, /inset 3px 0 0/, 'no colored left bar on the selected provider')
-    assert.match(selectedRule, /backdrop-filter: blur\(24px\)/)
-    assert.match(selectedRule, /-webkit-backdrop-filter: blur\(24px\)/)
-    assert.match(selectedRule, /linear-gradient\(100deg, rgba\(145,180,255/)
+    assert.doesNotMatch(selectedRule, /--t3ep-rail-accent/, 'no accent color tint on selected pill')
+    assert.match(selectedRule, /backdrop-filter: blur\(14px\)/)
+    assert.match(selectedRule, /-webkit-backdrop-filter: blur\(14px\)/)
+    assert.match(selectedRule, /linear-gradient\(180deg, rgba\(255,255,255,\.94\)/)
+    // Assert every rgba(...) triple in the selected rule is neutral (R, G, B within 15 of each other).
+    const fillDecl = selectedRule.match(/background:\s*([^;]+);/)?.[1] ?? ''
+    const triples = [...fillDecl.matchAll(/rgba\((\d+),(\d+),(\d+),/g)].map(m => [Number(m[1]), Number(m[2]), Number(m[3])])
+    assert.ok(triples.length >= 3)
+    for (const [r, g, b] of triples) assert.ok(Math.max(r, g, b) - Math.min(r, g, b) <= 15, `neutral tone ${r},${g},${b}`)
+    assert.match(source, /\.t3ep-rail-item\[aria-current="true"\]::after \{[^}]*mask-composite: exclude/)
+    assert.match(source, /\.t3ep-rail \{[^}]*color-mix\(in srgb, var\(--dsw-alias-label-primary/)
     const darkRule = source.match(/body\[data-ds-dark-theme\] \.t3ep-rail-item\[aria-current="true"\] \{([^}]*)\}/)?.[1] ?? ''
     assert.ok(darkRule.length > 0, 'dark-theme selected rail rule exists')
-    assert.match(darkRule, /linear-gradient\(100deg, rgba\(140,180,255/)
+    assert.match(darkRule, /linear-gradient\(180deg, rgba\(255,255,255,\.115\)/)
     assert.match(darkRule, /--dsw-alias-label-primary/)
-    assert.doesNotMatch(darkRule, /inset 3px 0 0/, 'no colored left bar in dark theme either')
+    assert.doesNotMatch(darkRule, /--t3ep-rail-accent|inset 3px 0 0/)
+    assert.match(source, /body\[data-ds-dark-theme\] \.t3ep-rail \{[^}]*color-mix/)
+    // CSS must not contain duplicated rail blocks.
+    const selectedCount = (source.match(/(?:^|\n)\.t3ep-rail-item\[aria-current="true"\] \{/g) || []).length
+    assert.equal(selectedCount, 1, 'exactly one base selected rail rule')
   } finally { env.cleanup() }
 })
 
